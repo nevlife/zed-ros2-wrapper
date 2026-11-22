@@ -26,8 +26,10 @@ namespace sl_tools
 
 namespace
 {
-// Side by side at HD1200, BGRA: 17.6 MiB, over the flux default of 10 MiB.
-constexpr uint32_t kStereoDeviceBytes = 18u << 20;
+// Images go in fixed slots, 4 MiB by default. HD1200 BGRA is 8.8 MiB, side by side 17.6 MiB,
+// over the 16 MiB a slot may be without max_slot_size.
+constexpr uint32_t kMonoImageBytes = 10u << 20;
+constexpr uint32_t kStereoImageBytes = 18u << 20;
 
 const char * encodingOf(sl::MAT_TYPE type)
 {
@@ -72,10 +74,12 @@ FluxTopics::Entry<MsgT> * FluxTopics::entry(
   if (!e) {
     e = std::make_unique<Entry<MsgT>>();
     flux_wrapper::PublisherOptions options;
-    if (std::is_same<MsgT, sensor_msgs::msg::Image>::value && _gpuImages) {
-      options.device = flux_wrapper::Device::Cuda;
-      if (stereo) {
-        options.max_device_data_size = kStereoDeviceBytes;
+    if (std::is_same<MsgT, sensor_msgs::msg::Image>::value) {
+      options.alloc = flux_wrapper::Alloc::Slot;
+      options.slot_size = stereo ? kStereoImageBytes : kMonoImageBytes;
+      options.max_slot_size = options.slot_size;
+      if (_gpuImages) {
+        options.device = flux_wrapper::Device::Cuda;
       }
     }
     e->pub = std::make_unique<flux_wrapper::Publisher<MsgT>>(
